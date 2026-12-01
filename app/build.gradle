@@ -8,8 +8,8 @@ android {
         applicationId 'com.myremote.tv'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
