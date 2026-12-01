@@ -54,6 +54,7 @@ public class TvClient {
     private final SharedPreferences prefs;
     private final OkHttpClient http;
     private final OkHttpClient rest;
+    private final OkHttpClient web = new OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -248,6 +249,100 @@ public class TvClient {
                     InetAddress bc = InetAddress.getByName("255.255.255.255");
                     for (int i = 0; i < 3; i++) { s.send(new DatagramPacket(pkt, pkt.length, bc, 9)); Thread.sleep(300); }
                 }
+            } catch (Exception ignored) {}
+        });
+    }
+
+
+    // ---------- YouTube: search on the phone, play on the TV ----------
+
+    /** Returns a JSON array of {id,title,channel,length,thumb}. Blocking - call off the UI thread. */
+    public String searchYouTube(String query) {
+        try {
+            JSONObject client = new JSONObject().put("clientName", "WEB").put("clientVersion", "2.20250101.00.00")
+                    .put("hl", "en").put("gl", "US");
+            JSONObject body = new JSONObject().put("context", new JSONObject().put("client", client)).put("query", query);
+            Request req = new Request.Builder()
+                    .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
+                    .post(RequestBody.create(body.toString().getBytes(StandardCharsets.UTF_8), MediaType.get("application/json")))
+                    .build();
+            try (Response r = web.newCall(req).execute()) {
+                JSONObject root = new JSONObject(r.body().string());
+                JSONArray out = new JSONArray();
+                collectVideos(root, out);
+                return out.toString();
+            }
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
+    // Walks YouTube's response and pulls out videos (handles old and new result formats).
+    private void collectVideos(Object node, JSONArray out) throws Exception {
+        if (out.length() >= 25) return;
+        if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            JSONObject v = o.optJSONObject("videoRenderer");
+            if (v != null && v.has("videoId")) {
+                out.put(new JSONObject()
+                        .put("id", v.getString("videoId"))
+                        .put("title", runsText(v.optJSONObject("title")))
+                        .put("channel", runsText(v.optJSONObject("ownerText")))
+                        .put("length", v.optJSONObject("lengthText") == null ? "" : v.getJSONObject("lengthText").optString("simpleText"))
+                        .put("thumb", "https://i.ytimg.com/vi/" + v.getString("videoId") + "/mqdefault.jpg"));
+                return;
+            }
+            JSONObject l = o.optJSONObject("lockupViewModel");
+            if (l != null && "LOCKUP_CONTENT_TYPE_VIDEO".equals(l.optString("contentType")) && l.has("contentId")) {
+                String id = l.getString("contentId");
+                String title = "";
+                JSONObject md = l.optJSONObject("metadata");
+                if (md != null && md.optJSONObject("lockupMetadataViewModel") != null) {
+                    JSONObject t = md.getJSONObject("lockupMetadataViewModel").optJSONObject("title");
+                    if (t != null) title = t.optString("content");
+                }
+                out.put(new JSONObject().put("id", id).put("title", title).put("channel", "").put("length", "")
+                        .put("thumb", "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"));
+                return;
+            }
+            JSONArray names = o.names();
+            if (names != null) for (int i = 0; i < names.length(); i++) collectVideos(o.opt(names.getString(i)), out);
+        } else if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) collectVideos(a.opt(i), out);
+        }
+    }
+
+    private static String runsText(JSONObject t) {
+        if (t == null) return "";
+        if (t.has("simpleText")) return t.optString("simpleText");
+        JSONArray runs = t.optJSONArray("runs");
+        StringBuilder sb = new StringBuilder();
+        if (runs != null) for (int i = 0; i < runs.length(); i++) {
+            JSONObject r = runs.optJSONObject(i);
+            if (r != null) sb.append(r.optString("text"));
+        }
+        return sb.toString();
+    }
+
+    /** Plays a YouTube video on the TV. Uses DIAL (port 8080), falls back to app launch with the video. */
+    public void playYouTube(String videoId) {
+        if (ip().isEmpty()) throw new IllegalStateException("Set the TV address first");
+        bg.execute(() -> {
+            int code = 0;
+            try (Response r = rest.newCall(new Request.Builder()
+                    .url("http://" + ip() + ":8080/ws/apps/YouTube")
+                    .post(RequestBody.create(("v=" + videoId).getBytes(StandardCharsets.UTF_8), MediaType.get("text/plain; charset=utf-8")))
+                    .build()).execute()) {
+                code = r.code();
+            } catch (Exception ignored) {}
+            if (code / 100 == 2) return;
+            try {
+                JSONObject data = new JSONObject().put("appId", "111299001912")
+                        .put("action_type", "DEEP_LINK").put("metaTag", "v=" + videoId);
+                JSONObject p = new JSONObject().put("event", "ed.apps.launch").put("to", "host").put("data", data);
+                send(new JSONObject().put("method", "ms.channel.emit").put("params", p));
             } catch (Exception ignored) {}
         });
     }
