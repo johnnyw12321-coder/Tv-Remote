@@ -51,6 +51,10 @@ public class MainActivity extends Activity {
             catch (Exception x) { return "{\"ok\":false}"; }
         }
 
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception e) { return ""; }
+        }
         @JavascriptInterface public String status() { return tv.statusJson(); }
         @JavascriptInterface public String setIp(String ip) { tv.setIp(ip); return ok(); }
         @JavascriptInterface public String key(String k) { try { tv.sendKey(k); return ok(); } catch (Exception e) { return fail(e); } }
