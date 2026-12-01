@@ -2,178 +2,349 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0e0f13">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>TV Remote</title>
 <style>
-  :root { --bg:#0e0f13; --card:#1a1c23; --btn:#252832; --btn2:#2f3340; --txt:#eef0f5; --mut:#8a90a0; --acc:#4f7cff; --red:#e5484d; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; user-select:none; }
-  .wrap { max-width:420px; margin:0 auto; padding:14px 16px 40px; }
-  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
-  .status { font-size:13px; color:var(--mut); display:flex; align-items:center; gap:6px; cursor:pointer; }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--red); }
-  .dot.on { background:#30a46c; }
-  button { font:inherit; color:var(--txt); background:var(--btn); border:0; border-radius:14px; cursor:pointer; transition:transform .06s, background .1s; }
-  button:active { transform:scale(.94); background:var(--btn2); }
-  .card { background:var(--card); border-radius:20px; padding:14px; margin-bottom:14px; }
-  .row { display:flex; gap:10px; }
-  .row > button { flex:1; height:50px; }
-  .power { background:var(--red); width:50px; height:50px; border-radius:50%; font-size:20px; }
-  .dpad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:240px; margin:6px auto; }
-  .dpad button { height:70px; font-size:22px; }
-  .dpad .ok { background:var(--acc); border-radius:50%; font-weight:600; font-size:17px; }
-  .vol { display:flex; flex-direction:column; gap:8px; flex:1; }
-  .vol button { height:52px; font-size:20px; }
-  .lbl { font-size:11px; color:var(--mut); text-align:center; }
-  .apps { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .apps button { height:52px; font-size:14px; font-weight:600; }
-  .netflix { background:#b20710 !important; } .youtube { background:#c4302b !important; } .prime { background:#00a8e1 !important; color:#001 !important; }
-  .disney { background:#113ccf !important; } .spotify { background:#1db954 !important; color:#001 !important; }
-  .typer { display:flex; gap:8px; }
-  input, select { flex:1; font:inherit; font-size:16px; color:var(--txt); background:var(--btn); border:0; border-radius:12px; padding:13px; outline:none; min-width:0; }
-  .typer button { padding:0 16px; background:var(--acc); }
-  .hint { font-size:12px; color:var(--mut); margin-top:8px; }
-  h3 { margin:0 0 10px; font-size:13px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
-  #setup { display:none; }
-  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
-  .toast.show { opacity:1; }
+  :root {
+    --bg: #0b0b0f; --surface: #15151b; --raised: #1e1e26; --line: rgba(255,255,255,.06);
+    --text: #f3f3f6; --muted: #858592; --accent: #7b93ff; --danger: #ff5a5f; --ok: #3ddc84;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: "Google Sans", Roboto, system-ui, sans-serif;
+         user-select: none; -webkit-user-select: none; overflow: hidden; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .app { height: 100%; display: flex; flex-direction: column; padding: 18px 20px 26px; max-width: 440px; margin: 0 auto; }
+
+  /* header */
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .tv { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; border-radius: 999px; background: var(--surface); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 4px rgba(255,90,95,.15); transition: .3s; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(61,220,132,.15); }
+  .tv b { font-size: 14px; font-weight: 600; }
+  .tv span { font-size: 12px; color: var(--muted); }
+  .power { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--danger); background: var(--surface); }
+
+  /* apps */
+  .apps { display: flex; gap: 10px; margin: 22px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+  .apps::-webkit-scrollbar { display: none; }
+  .appbtn { flex: 0 0 auto; height: 44px; padding: 0 18px; border-radius: 14px; font-size: 14px; font-weight: 600;
+            background: var(--surface); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .appbtn i { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* pad */
+  .stage { flex: 1; display: grid; place-items: center; min-height: 280px; }
+  .pad { position: relative; width: min(78vw, 300px); aspect-ratio: 1; border-radius: 50%;
+         background: radial-gradient(circle at 50% 35%, #23232d, #17171e 70%); border: 1px solid var(--line);
+         box-shadow: 0 30px 60px -20px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.04); touch-action: none; overflow: hidden; }
+  .chev { position: absolute; color: var(--muted); transition: color .15s, transform .15s; pointer-events: none; }
+  .chev svg { width: 26px; height: 26px; }
+  .chev.up { top: 9%; left: 50%; transform: translateX(-50%); }
+  .chev.down { bottom: 9%; left: 50%; transform: translateX(-50%) rotate(180deg); }
+  .chev.left { left: 9%; top: 50%; transform: translateY(-50%) rotate(-90deg); }
+  .chev.right { right: 9%; top: 50%; transform: translateY(-50%) rotate(90deg); }
+  .chev.hit { color: var(--text); }
+  .ok { position: absolute; inset: 31%; border-radius: 50%; background: var(--raised); display: grid; place-items: center;
+        font-size: 15px; font-weight: 600; letter-spacing: .08em; color: var(--muted); pointer-events: none;
+        box-shadow: 0 8px 20px -6px rgba(0,0,0,.6); transition: transform .12s, background .12s, color .12s; }
+  .ok.hit { transform: scale(.93); background: var(--accent); color: #0b0b0f; }
+  .ripple { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(123,147,255,.25), transparent 70%); pointer-events: none; animation: rip .45s ease-out forwards; }
+  @keyframes rip { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  /* nav row */
+  .nav { display: flex; justify-content: center; gap: 26px; margin: 4px 0 22px; }
+  .round { width: 60px; height: 60px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; transition: transform .1s, background .1s; }
+  .round:active, .pill button:active, .appbtn:active, .power:active, .sq:active { transform: scale(.92); background: var(--raised); }
+  .round.accent { background: var(--accent); color: #0b0b0f; }
+  .cap { font-size: 11px; color: var(--muted); text-align: center; margin-top: 7px; }
+
+  /* bottom */
+  .bottom { display: flex; gap: 10px; }
+  .pill { flex: 1; display: flex; align-items: center; justify-content: space-between; background: var(--surface); border-radius: 20px; height: 60px; padding: 0 6px; }
+  .pill button { width: 52px; height: 48px; border-radius: 15px; display: grid; place-items: center; transition: transform .1s, background .1s; }
+  .pill span { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .08em; }
+  .sq { width: 60px; height: 60px; border-radius: 20px; background: var(--surface); display: grid; place-items: center; transition: transform .1s, background .1s; }
+
+  /* sheets */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 10; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-width: 440px; margin: 0 auto; background: #121218; border-radius: 26px 26px 0 0;
+           padding: 10px 20px 28px; transform: translateY(105%); transition: transform .32s cubic-bezier(.2,.8,.2,1); z-index: 11;
+           max-height: 88vh; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .sheet.open { transform: none; } .scrim.open { opacity: 1; pointer-events: auto; }
+  .grab { width: 38px; height: 4px; border-radius: 4px; background: #33333d; margin: 0 auto 16px; }
+  .sheet h2 { font-size: 18px; font-weight: 600; margin-bottom: 14px; }
+  .field { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 16px; padding: 0 14px; height: 54px; }
+  .field svg { color: var(--muted); flex: 0 0 auto; }
+  .field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  .actions { display: flex; gap: 10px; margin-top: 12px; }
+  .btn { flex: 1; height: 50px; border-radius: 15px; background: var(--surface); font-weight: 600; font-size: 15px; }
+  .btn.primary { background: var(--accent); color: #0b0b0f; }
+  .btn:active { transform: scale(.97); }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 12px; line-height: 1.45; }
+  .results { overflow-y: auto; margin: 14px -20px 0; padding: 0 20px; }
+  .vid { display: flex; gap: 12px; padding: 8px 0; width: 100%; text-align: left; align-items: flex-start; }
+  .vid img { width: 132px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: var(--surface); flex: 0 0 auto; }
+  .vid .t { font-size: 14px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .vid .m { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .vid:active { opacity: .6; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .keys button { height: 54px; border-radius: 14px; background: var(--surface); font-size: 13px; font-weight: 500; }
+  .keys button:active { background: var(--raised); }
+  .list { overflow-y: auto; margin: 14px -20px 0; padding: 0 20px; }
+  .list button { display: block; width: 100%; text-align: left; padding: 14px 4px; font-size: 15px; border-bottom: 1px solid var(--line); }
+  .label { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin: 20px 0 10px; }
+  .spinner { width: 26px; height: 26px; border: 3px solid var(--raised); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 30px auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast { position: fixed; left: 50%; top: 22px; transform: translate(-50%, -20px); background: #2a2a34; padding: 10px 18px; border-radius: 999px;
+           font-size: 14px; opacity: 0; transition: .25s; pointer-events: none; z-index: 20; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="app">
   <header>
-    <button class="power" data-key="KEY_POWER" title="Power">⏻</button>
-    <div class="status" id="status" onclick="showSetup()"><span class="dot" id="dot"></span><span id="stxt">Connecting…</span></div>
-    <button style="width:50px;height:50px;border-radius:50%" onclick="wake()" title="Turn on (Wake)">☀</button>
+    <button class="tv" onclick="openSheet('settings')">
+      <i class="dot" id="dot"></i>
+      <div style="text-align:left"><b>Samsung TV</b><br><span id="stxt">Connecting…</span></div>
+    </button>
+    <button class="power" data-key="KEY_POWER" aria-label="Power">
+      <svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+    </button>
   </header>
 
-  <div class="card" id="setup">
-    <h3>TV address</h3>
-    <div class="typer">
-      <input id="ip" placeholder="e.g. 192.168.1.45" inputmode="decimal">
-      <button onclick="saveIp()">Save</button>
-    </div>
-    <div class="hint">On the TV: Settings → General → Network → Network Status → IP Settings. After saving, press <b>Allow</b> on the TV popup.</div>
-  </div>
+  <div class="apps" id="apps"></div>
 
-  <div class="card">
-    <h3>Type on TV</h3>
-    <div class="typer">
-      <input id="text" placeholder="Search for a show…" autocomplete="off" enterkeyhint="send">
-      <button onclick="sendText()">Send</button>
-    </div>
-    <div class="hint">Open a search box on the TV first so its keyboard is showing, then send.</div>
-  </div>
-
-  <div class="card">
-    <h3>Apps</h3>
-    <div class="apps" id="favs"></div>
-    <div class="typer" style="margin-top:10px">
-      <select id="allApps"><option value="">All installed apps…</option></select>
-      <button onclick="launchSelected()">Open</button>
+  <div class="stage">
+    <div class="pad" id="pad">
+      <span class="chev up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></span>
+      <span class="chev down"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></span>
+      <span class="chev left"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></span>
+      <span class="chev right"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></span>
+      <div class="ok" id="ok">OK</div>
     </div>
   </div>
 
-  <div class="card">
-    <div class="row" style="margin-bottom:10px">
-      <button data-key="KEY_HOME">⌂ Home</button>
-      <button data-key="KEY_RETURN">↩ Back</button>
-      <button data-key="KEY_SOURCE">Source</button>
-    </div>
-    <div class="dpad">
-      <span></span><button data-key="KEY_UP">▲</button><span></span>
-      <button data-key="KEY_LEFT">◀</button><button class="ok" data-key="KEY_ENTER">OK</button><button data-key="KEY_RIGHT">▶</button>
-      <span></span><button data-key="KEY_DOWN">▼</button><span></span>
-    </div>
+  <div class="nav">
+    <div><button class="round" data-key="KEY_RETURN" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><div class="cap">Back</div></div>
+    <div><button class="round" data-key="KEY_HOME" aria-label="Home"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><div class="cap">Home</div></div>
+    <div><button class="round accent" onclick="openSheet('search')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="cap">Search</div></div>
   </div>
 
-  <div class="card">
-    <div class="row">
-      <div class="vol"><button data-key="KEY_VOLUP">＋</button><div class="lbl">VOL</div><button data-key="KEY_VOLDOWN">－</button></div>
-      <div class="vol"><button data-key="KEY_MUTE" style="height:112px">🔇</button><div class="lbl">MUTE</div></div>
-      <div class="vol"><button data-key="KEY_CHUP">＋</button><div class="lbl">CH</div><button data-key="KEY_CHDOWN">－</button></div>
+  <div class="bottom">
+    <div class="pill">
+      <button data-key="KEY_VOLDOWN" data-repeat aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <span>VOL</span>
+      <button data-key="KEY_VOLUP" data-repeat aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <button data-key="KEY_REWIND">⏪</button>
-      <button data-key="KEY_PLAY">▶</button>
-      <button data-key="KEY_PAUSE">⏸</button>
-      <button data-key="KEY_FF">⏩</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button data-key="KEY_MENU">Settings</button>
-      <button data-key="KEY_INFO">Info</button>
-      <button data-key="KEY_GUIDE">Guide</button>
-    </div>
+    <button class="sq" data-key="KEY_MUTE" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button>
+    <button class="sq" onclick="togglePlay()" aria-label="Play or pause" id="pp"><svg viewBox="0 0 24 24"><path d="m4 5 8 7-8 7z"/><path d="M16 5v14M20 5v14"/></svg></button>
+    <button class="sq" onclick="openSheet('more')" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
   </div>
 </div>
+
+<div class="scrim" id="scrim" onclick="closeSheets()"></div>
+
+<!-- Search -->
+<div class="sheet" id="sheet-search">
+  <div class="grab"></div>
+  <div class="field">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" placeholder="Search YouTube or type…" autocomplete="off" enterkeyhint="search">
+  </div>
+  <div class="actions">
+    <button class="btn primary" onclick="ytSearch()">Search YouTube</button>
+    <button class="btn" onclick="typeOnTv()">Type on TV</button>
+  </div>
+  <div class="results" id="results"><p class="hint">Search YouTube here and tap a video to play it on the TV.<br>"Type on TV" fills in text when the TV's own keyboard is showing (Samsung search, browser, some apps).</p></div>
+</div>
+
+<!-- More -->
+<div class="sheet" id="sheet-more">
+  <div class="grab"></div>
+  <h2>More</h2>
+  <div class="keys">
+    <button data-key="KEY_SOURCE">Source</button>
+    <button data-key="KEY_MENU">Settings</button>
+    <button data-key="KEY_INFO">Info</button>
+    <button data-key="KEY_GUIDE">Guide</button>
+    <button data-key="KEY_CHUP">CH +</button>
+    <button data-key="KEY_CHDOWN">CH −</button>
+    <button data-key="KEY_REWIND">Rewind</button>
+    <button data-key="KEY_FF">Forward</button>
+  </div>
+  <div class="label">All apps</div>
+  <div class="list" id="allApps"><p class="hint">Apps appear once the TV is connected.</p></div>
+</div>
+
+<!-- Settings -->
+<div class="sheet" id="sheet-settings">
+  <div class="grab"></div>
+  <h2>TV connection</h2>
+  <div class="field">
+    <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/></svg>
+    <input id="ip" placeholder="TV IP address, e.g. 192.168.1.45" inputmode="decimal">
+  </div>
+  <div class="actions">
+    <button class="btn primary" onclick="saveIp()">Connect</button>
+    <button class="btn" onclick="wake()">Turn TV on</button>
+  </div>
+  <p class="hint">Find the IP on the TV: Settings → General → Network → Network Status → IP Settings. Press <b>Allow</b> on the TV the first time.<br><br>"Turn TV on" needs "Power On with Mobile" enabled on the TV.</p>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
+// Bridge to the Android app. A stand-in is used when previewing in a normal browser.
+const Native = window.TV || {
+  status: () => JSON.stringify({ connected: true, tvIp: '192.168.1.45', error: '', favorites: [
+    {name:'YouTube',id:'1'},{name:'Netflix',id:'2'},{name:'Prime Video',id:'3'},{name:'Disney+',id:'4'},{name:'Spotify',id:'5'}],
+    apps: [{id:'a',name:'Apple TV'},{id:'b',name:'Internet'},{id:'c',name:'Netflix'},{id:'d',name:'YouTube'}] }),
+  key: () => '{"ok":true}', text: () => '{"ok":true}', app: () => '{"ok":true}', wake: () => '{"ok":true}',
+  setIp: () => '{"ok":true}', ytPlay: () => '{"ok":true}', haptic: () => {},
+  ytSearch: (q, t) => setTimeout(() => window.onYtResults(t, Array.from({length:6}, (_, i) => ({ id:'x'+i,
+    title: q + ' — example video title number ' + (i+1), channel: 'Channel name', length: '12:3' + i, thumb: '' }))), 500)
+};
+
 const $ = id => document.getElementById(id);
-const CLASSES = { 'Netflix':'netflix','YouTube':'youtube','Prime Video':'prime','Disney+':'disney','Spotify':'spotify' };
+const BRAND = { 'YouTube':'#ff3b30', 'Netflix':'#e50914', 'Prime Video':'#1fa7e0', 'Disney+':'#3d6bff', 'Spotify':'#1ed760' };
 
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
-
-// Calls into the Android app (TV bridge)
-const ROUTES = { '/api/key': b => TV.key(b.key), '/api/text': b => TV.text(b.text), '/api/app': b => TV.app(b.id),
-                 '/api/wake': () => TV.wake(), '/api/ip': b => TV.setIp(b.ip) };
-async function api(path, body) {
-  try { const j = JSON.parse(ROUTES[path](body || {})); if (!j.ok) toast(j.error || 'Failed'); return j.ok; }
-  catch (e) { toast('Error: ' + e.message); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1700); }
+function buzz() { try { Native.haptic(); } catch (e) {} }
+function call(fn, ...args) {
+  try { const r = JSON.parse(Native[fn](...args)); if (!r.ok) toast(r.error || 'Something went wrong'); return r.ok; }
+  catch (e) { toast('Error'); return false; }
 }
+function key(k) { buzz(); return call('key', k); }
 
-document.querySelectorAll('[data-key]').forEach(b => b.addEventListener('click', () => {
-  api('/api/key', { key: b.dataset.key });
-  if (navigator.vibrate) navigator.vibrate(15);
-}));
+// Buttons with data-key (hold-to-repeat when data-repeat)
+document.querySelectorAll('[data-key]').forEach(b => {
+  if (b.hasAttribute('data-repeat')) {
+    let t1, t2;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); key(b.dataset.key);
+      t1 = setTimeout(() => t2 = setInterval(() => key(b.dataset.key), 120), 400); });
+    ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  } else {
+    b.addEventListener('click', () => key(b.dataset.key));
+  }
+});
 
-async function sendText() {
-  const v = $('text').value; if (!v) return;
-  if (await api('/api/text', { text: v })) { toast('Sent'); $('text').value = ''; }
-}
-$('text').addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
-
-function wake() { api('/api/wake').then(ok => ok && toast('Wake signal sent')); }
-function showSetup() { $('setup').style.display = 'block'; }
-async function saveIp() { if (await api('/api/ip', { ip: $('ip').value })) toast('Saved — check the TV for a popup'); }
-function launch(id, name) { api('/api/app', { id }).then(ok => ok && toast('Opening ' + (name || 'app'))); }
-function launchSelected() { const s = $('allApps'); if (s.value) launch(s.value, s.options[s.selectedIndex].text); }
-
-let lastFavs = '', lastApps = '';
-async function poll() {
-  try {
-    const s = JSON.parse(TV.status());
-    $('dot').classList.toggle('on', s.connected);
-    $('stxt').textContent = s.connected ? 'TV connected' : (s.tvIp ? (s.error || 'Connecting…') : 'Set TV address');
-    if (!s.tvIp) showSetup();
-    if (s.tvIp && !$('ip').value) $('ip').value = s.tvIp;
-
-    const f = JSON.stringify(s.favorites);
-    if (f !== lastFavs) {
-      lastFavs = f;
-      $('favs').innerHTML = '';
-      s.favorites.forEach(a => {
-        const b = document.createElement('button');
-        b.textContent = a.name; b.className = CLASSES[a.name] || '';
-        b.onclick = () => launch(a.id, a.name);
-        $('favs').appendChild(b);
-      });
+// Touch pad: tap edges for arrows, tap centre for OK, or swipe in any direction. Hold an arrow to repeat.
+(function pad() {
+  const pad = $('pad'); const ok = $('ok');
+  const chev = { KEY_UP: pad.querySelector('.up'), KEY_DOWN: pad.querySelector('.down'), KEY_LEFT: pad.querySelector('.left'), KEY_RIGHT: pad.querySelector('.right') };
+  let sx, sy, swiped, holdT, repT, zoneKey;
+  const flash = k => { const el = k === 'KEY_ENTER' ? ok : chev[k]; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 140); };
+  const zone = (x, y) => {
+    const r = pad.getBoundingClientRect(); const dx = x - r.left - r.width/2, dy = y - r.top - r.height/2;
+    if (Math.hypot(dx, dy) < r.width * 0.2) return 'KEY_ENTER';
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'KEY_RIGHT' : 'KEY_LEFT') : (dy > 0 ? 'KEY_DOWN' : 'KEY_UP');
+  };
+  const ripple = (x, y) => { const r = pad.getBoundingClientRect(); const d = document.createElement('i'); d.className = 'ripple';
+    d.style.left = (x - r.left) + 'px'; d.style.top = (y - r.top) + 'px'; pad.appendChild(d); setTimeout(() => d.remove(), 500); };
+  const clear = () => { clearTimeout(holdT); clearInterval(repT); };
+  pad.addEventListener('pointerdown', e => {
+    sx = e.clientX; sy = e.clientY; swiped = false; zoneKey = zone(sx, sy); ripple(sx, sy);
+    if (zoneKey !== 'KEY_ENTER') holdT = setTimeout(() => { swiped = true; key(zoneKey); flash(zoneKey);
+      repT = setInterval(() => { key(zoneKey); flash(zoneKey); }, 140); }, 450);
+  });
+  pad.addEventListener('pointermove', e => {
+    if (swiped || sx == null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.hypot(dx, dy) > 36) {
+      clear(); swiped = true;
+      const k = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'KEY_RIGHT' : 'KEY_LEFT') : (dy > 0 ? 'KEY_DOWN' : 'KEY_UP');
+      key(k); flash(k);
     }
-    const a = JSON.stringify(s.apps);
-    if (a !== lastApps) {
-      lastApps = a;
-      $('allApps').innerHTML = '<option value="">All installed apps…</option>' +
-        s.apps.map(x => `<option value="${x.id}">${x.name.replace(/</g,'&lt;')}</option>`).join('');
-    }
-  } catch { $('dot').classList.remove('on'); $('stxt').textContent = 'Error'; }
+  });
+  pad.addEventListener('pointerup', () => { clear(); if (!swiped && sx != null) { key(zoneKey); flash(zoneKey); } sx = null; });
+  pad.addEventListener('pointercancel', () => { clear(); sx = null; });
+})();
+
+// Sheets
+function openSheet(name) {
+  closeSheets(true);
+  $('sheet-' + name).classList.add('open'); $('scrim').classList.add('open');
+  if (name === 'search') setTimeout(() => $('q').focus(), 250);
 }
-poll(); setInterval(poll, 3000);
+function closeSheets(keepScrim) {
+  document.querySelectorAll('.sheet').forEach(s => s.classList.remove('open'));
+  if (!keepScrim) $('scrim').classList.remove('open');
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+}
+
+// Android Back button: close an open panel first
+window.handleBack = () => { if (document.querySelector('.sheet.open')) { closeSheets(); return true; } return false; };
+
+// Search / typing
+let searchToken = 0;
+function ytSearch() {
+  const q = $('q').value.trim(); if (!q) return;
+  $('q').blur();
+  const token = String(++searchToken);
+  $('results').innerHTML = '<div class="spinner"></div>';
+  Native.ytSearch(q, token);
+}
+window.onYtResults = (token, list) => {
+  if (token !== String(searchToken)) return;
+  if (!list || !list.length) { $('results').innerHTML = '<p class="hint">No results. Check your internet connection and try again.</p>'; return; }
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  $('results').innerHTML = list.map(v => `<button class="vid" data-id="${esc(v.id)}">
+    <img src="${esc(v.thumb)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">
+    <div><div class="t">${esc(v.title)}</div><div class="m">${esc([v.channel, v.length].filter(Boolean).join(' · '))}</div></div></button>`).join('');
+  $('results').querySelectorAll('.vid').forEach(b => b.onclick = () => {
+    buzz(); if (call('ytPlay', b.dataset.id)) { toast('Playing on TV'); closeSheets(); }
+  });
+};
+function typeOnTv() {
+  const q = $('q').value; if (!q) return;
+  buzz(); if (call('text', q)) { toast('Sent to TV'); $('q').value = ''; }
+}
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
+
+// Settings
+function saveIp() { if (call('setIp', $('ip').value)) { toast('Check the TV and press Allow'); closeSheets(); } }
+function wake() { buzz(); if (call('wake')) toast('Waking TV…'); }
+
+// Play/pause: Samsung has separate keys, so alternate between them
+let paused = false;
+function togglePlay() { key(paused ? 'KEY_PLAY' : 'KEY_PAUSE'); paused = !paused; }
+
+// Apps
+function launch(id, name) { buzz(); if (call('app', id)) toast('Opening ' + name); }
+
+// Status polling
+let lastFav = '', lastApps = '', askedIp = false;
+function poll() {
+  let s; try { s = JSON.parse(Native.status()); } catch (e) { return; }
+  $('dot').classList.toggle('on', !!s.connected);
+  $('stxt').textContent = s.connected ? 'Connected' : (s.tvIp ? (s.error || 'Connecting…') : 'Tap to set up');
+  if (!s.tvIp && !askedIp) { askedIp = true; openSheet('settings'); }
+  if (s.tvIp && !$('ip').value) $('ip').value = s.tvIp;
+
+  const f = JSON.stringify(s.favorites || []);
+  if (f !== lastFav) {
+    lastFav = f;
+    $('apps').innerHTML = '';
+    (s.favorites || []).forEach(a => {
+      const b = document.createElement('button'); b.className = 'appbtn';
+      b.innerHTML = `<i style="background:${BRAND[a.name] || 'var(--accent)'}"></i>${a.name}`;
+      b.onclick = () => launch(a.id, a.name); $('apps').appendChild(b);
+    });
+  }
+  const a = JSON.stringify(s.apps || []);
+  if (a !== lastApps && s.apps && s.apps.length) {
+    lastApps = a;
+    $('allApps').innerHTML = '';
+    s.apps.forEach(x => { const b = document.createElement('button'); b.textContent = x.name;
+      b.onclick = () => { launch(x.id, x.name); closeSheets(); }; $('allApps').appendChild(b); });
+  }
+}
+poll(); setInterval(poll, 2000);
 </script>
 </body>
 </html>
