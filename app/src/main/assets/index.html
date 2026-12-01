@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0f13">
+<title>TV Remote</title>
+<style>
+  :root { --bg:#0e0f13; --card:#1a1c23; --btn:#252832; --btn2:#2f3340; --txt:#eef0f5; --mut:#8a90a0; --acc:#4f7cff; --red:#e5484d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; user-select:none; }
+  .wrap { max-width:420px; margin:0 auto; padding:14px 16px 40px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .status { font-size:13px; color:var(--mut); display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--red); }
+  .dot.on { background:#30a46c; }
+  button { font:inherit; color:var(--txt); background:var(--btn); border:0; border-radius:14px; cursor:pointer; transition:transform .06s, background .1s; }
+  button:active { transform:scale(.94); background:var(--btn2); }
+  .card { background:var(--card); border-radius:20px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; }
+  .row > button { flex:1; height:50px; }
+  .power { background:var(--red); width:50px; height:50px; border-radius:50%; font-size:20px; }
+  .dpad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:240px; margin:6px auto; }
+  .dpad button { height:70px; font-size:22px; }
+  .dpad .ok { background:var(--acc); border-radius:50%; font-weight:600; font-size:17px; }
+  .vol { display:flex; flex-direction:column; gap:8px; flex:1; }
+  .vol button { height:52px; font-size:20px; }
+  .lbl { font-size:11px; color:var(--mut); text-align:center; }
+  .apps { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .apps button { height:52px; font-size:14px; font-weight:600; }
+  .netflix { background:#b20710 !important; } .youtube { background:#c4302b !important; } .prime { background:#00a8e1 !important; color:#001 !important; }
+  .disney { background:#113ccf !important; } .spotify { background:#1db954 !important; color:#001 !important; }
+  .typer { display:flex; gap:8px; }
+  input, select { flex:1; font:inherit; font-size:16px; color:var(--txt); background:var(--btn); border:0; border-radius:12px; padding:13px; outline:none; min-width:0; }
+  .typer button { padding:0 16px; background:var(--acc); }
+  .hint { font-size:12px; color:var(--mut); margin-top:8px; }
+  h3 { margin:0 0 10px; font-size:13px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  #setup { display:none; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <button class="power" data-key="KEY_POWER" title="Power">⏻</button>
+    <div class="status" id="status" onclick="showSetup()"><span class="dot" id="dot"></span><span id="stxt">Connecting…</span></div>
+    <button style="width:50px;height:50px;border-radius:50%" onclick="wake()" title="Turn on (Wake)">☀</button>
+  </header>
+
+  <div class="card" id="setup">
+    <h3>TV address</h3>
+    <div class="typer">
+      <input id="ip" placeholder="e.g. 192.168.1.45" inputmode="decimal">
+      <button onclick="saveIp()">Save</button>
+    </div>
+    <div class="hint">On the TV: Settings → General → Network → Network Status → IP Settings. After saving, press <b>Allow</b> on the TV popup.</div>
+  </div>
+
+  <div class="card">
+    <h3>Type on TV</h3>
+    <div class="typer">
+      <input id="text" placeholder="Search for a show…" autocomplete="off" enterkeyhint="send">
+      <button onclick="sendText()">Send</button>
+    </div>
+    <div class="hint">Open a search box on the TV first so its keyboard is showing, then send.</div>
+  </div>
+
+  <div class="card">
+    <h3>Apps</h3>
+    <div class="apps" id="favs"></div>
+    <div class="typer" style="margin-top:10px">
+      <select id="allApps"><option value="">All installed apps…</option></select>
+      <button onclick="launchSelected()">Open</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <button data-key="KEY_HOME">⌂ Home</button>
+      <button data-key="KEY_RETURN">↩ Back</button>
+      <button data-key="KEY_SOURCE">Source</button>
+    </div>
+    <div class="dpad">
+      <span></span><button data-key="KEY_UP">▲</button><span></span>
+      <button data-key="KEY_LEFT">◀</button><button class="ok" data-key="KEY_ENTER">OK</button><button data-key="KEY_RIGHT">▶</button>
+      <span></span><button data-key="KEY_DOWN">▼</button><span></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="vol"><button data-key="KEY_VOLUP">＋</button><div class="lbl">VOL</div><button data-key="KEY_VOLDOWN">－</button></div>
+      <div class="vol"><button data-key="KEY_MUTE" style="height:112px">🔇</button><div class="lbl">MUTE</div></div>
+      <div class="vol"><button data-key="KEY_CHUP">＋</button><div class="lbl">CH</div><button data-key="KEY_CHDOWN">－</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button data-key="KEY_REWIND">⏪</button>
+      <button data-key="KEY_PLAY">▶</button>
+      <button data-key="KEY_PAUSE">⏸</button>
+      <button data-key="KEY_FF">⏩</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button data-key="KEY_MENU">Settings</button>
+      <button data-key="KEY_INFO">Info</button>
+      <button data-key="KEY_GUIDE">Guide</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLASSES = { 'Netflix':'netflix','YouTube':'youtube','Prime Video':'prime','Disney+':'disney','Spotify':'spotify' };
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
+
+// Calls into the Android app (TV bridge)
+const ROUTES = { '/api/key': b => TV.key(b.key), '/api/text': b => TV.text(b.text), '/api/app': b => TV.app(b.id),
+                 '/api/wake': () => TV.wake(), '/api/ip': b => TV.setIp(b.ip) };
+async function api(path, body) {
+  try { const j = JSON.parse(ROUTES[path](body || {})); if (!j.ok) toast(j.error || 'Failed'); return j.ok; }
+  catch (e) { toast('Error: ' + e.message); }
+}
+
+document.querySelectorAll('[data-key]').forEach(b => b.addEventListener('click', () => {
+  api('/api/key', { key: b.dataset.key });
+  if (navigator.vibrate) navigator.vibrate(15);
+}));
+
+async function sendText() {
+  const v = $('text').value; if (!v) return;
+  if (await api('/api/text', { text: v })) { toast('Sent'); $('text').value = ''; }
+}
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
+
+function wake() { api('/api/wake').then(ok => ok && toast('Wake signal sent')); }
+function showSetup() { $('setup').style.display = 'block'; }
+async function saveIp() { if (await api('/api/ip', { ip: $('ip').value })) toast('Saved — check the TV for a popup'); }
+function launch(id, name) { api('/api/app', { id }).then(ok => ok && toast('Opening ' + (name || 'app'))); }
+function launchSelected() { const s = $('allApps'); if (s.value) launch(s.value, s.options[s.selectedIndex].text); }
+
+let lastFavs = '', lastApps = '';
+async function poll() {
+  try {
+    const s = JSON.parse(TV.status());
+    $('dot').classList.toggle('on', s.connected);
+    $('stxt').textContent = s.connected ? 'TV connected' : (s.tvIp ? (s.error || 'Connecting…') : 'Set TV address');
+    if (!s.tvIp) showSetup();
+    if (s.tvIp && !$('ip').value) $('ip').value = s.tvIp;
+
+    const f = JSON.stringify(s.favorites);
+    if (f !== lastFavs) {
+      lastFavs = f;
+      $('favs').innerHTML = '';
+      s.favorites.forEach(a => {
+        const b = document.createElement('button');
+        b.textContent = a.name; b.className = CLASSES[a.name] || '';
+        b.onclick = () => launch(a.id, a.name);
+        $('favs').appendChild(b);
+      });
+    }
+    const a = JSON.stringify(s.apps);
+    if (a !== lastApps) {
+      lastApps = a;
+      $('allApps').innerHTML = '<option value="">All installed apps…</option>' +
+        s.apps.map(x => `<option value="${x.id}">${x.name.replace(/</g,'&lt;')}</option>`).join('');
+    }
+  } catch { $('dot').classList.remove('on'); $('stxt').textContent = 'Error'; }
+}
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>
