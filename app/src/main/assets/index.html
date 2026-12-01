@@ -193,6 +193,7 @@
     <button class="btn" onclick="wake()">Turn TV on</button>
   </div>
   <p class="hint">Find the IP on the TV: Settings → General → Network → Network Status → IP Settings. Press <b>Allow</b> on the TV the first time.<br><br>"Turn TV on" needs "Power On with Mobile" enabled on the TV.</p>
+  <p class="hint" id="ver" style="margin-top:18px;opacity:.6"></p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -344,6 +345,7 @@ function poll() {
       b.onclick = () => { launch(x.id, x.name); closeSheets(); }; $('allApps').appendChild(b); });
   }
 }
+try { $('ver').textContent = 'App version ' + (Native.version ? Native.version() : 'preview'); } catch (e) {}
 poll(); setInterval(poll, 2000);
 </script>
 </body>
