@@ -86,6 +86,13 @@
   .switch { width: 50px; height: 30px; border-radius: 999px; background: var(--raised); position: relative; transition: background .2s; }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .switch.on { background: var(--accent); } .switch.on::after { transform: translateX(20px); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -20px 0; padding: 0 20px; scrollbar-width: none; min-height: 0; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips:empty { display: none; }
+  .chip { flex: 0 0 auto; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--surface); font-size: 14px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .chip svg { width: 14px; height: 14px; color: var(--muted); }
+  .chip:active { background: var(--raised); }
+  .linkbtn { color: var(--accent); font-size: 14px; font-weight: 600; padding: 14px 0 0; }
   .actions { display: flex; gap: 10px; margin-top: 12px; }
   .btn { flex: 1; height: 50px; border-radius: 15px; background: var(--surface); font-weight: 600; font-size: 15px; }
   .btn.primary { background: var(--accent); color: #0b0b0f; }
@@ -163,11 +170,10 @@
     <input id="q" placeholder="Search YouTube or type…" autocomplete="off" enterkeyhint="search">
     <button class="mic" onclick="voice()" aria-label="Voice search"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   </div>
-  <div class="actions">
-    <button class="btn primary" onclick="ytSearch()">Search YouTube</button>
-    <button class="btn" onclick="typeOnTv()">Type on TV</button>
-  </div>
-  <div class="results" id="results"><p class="hint">Search YouTube here and tap a video to play it on the TV.<br>"Type on TV" fills in text when the TV's own keyboard is showing (Samsung search, browser, some apps).</p></div>
+  <div class="chips" id="chips"></div>
+  <div class="results" id="results"><p class="hint">Start typing — YouTube results show up here as you type. Tap a video to play it on the TV.</p>
+    <button class="linkbtn" onclick="typeOnTv()">Type this into the TV instead</button>
+    <p class="hint" style="margin-top:4px">Only works where the TV shows Samsung's own keyboard (Samsung search, browser) — not inside YouTube or Netflix.</p></div>
 </div>
 
 <!-- More -->
@@ -216,6 +222,7 @@ const Native = window.TV || {
   key: () => '{"ok":true}', text: () => '{"ok":true}', app: () => '{"ok":true}', wake: () => '{"ok":true}',
   setIp: () => '{"ok":true}', ytPlay: () => '{"ok":true}', haptic: () => {}, voice: () => window.onVoice('bob marley live'),
   getVolumeKeys: () => true, setVolumeKeys: () => {},
+  ytSuggest: (q, t) => setTimeout(() => window.onYtSuggest(t, [q + ' live', q + ' 2025', q + ' remix', q + ' full album']), 100),
   ytSearch: (q, t) => setTimeout(() => window.onYtResults(t, Array.from({length:6}, (_, i) => ({ id:'x'+i,
     title: q + ' — example video title number ' + (i+1), channel: 'Channel name', length: '12:3' + i, thumb: '' }))), 500)
 };
@@ -300,14 +307,30 @@ function closeSheets(keepScrim) {
 window.handleBack = () => { if (document.querySelector('.sheet.open')) { closeSheets(); return true; } return false; };
 
 // Search / typing
-let searchToken = 0;
-function ytSearch() {
+let searchToken = 0, suggestToken = 0, liveTimer, suggestTimer, lastLive = '';
+const INTRO = $('results').innerHTML;
+function ytSearch(hideKeyboard) {
   const q = $('q').value.trim(); if (!q) return;
-  $('q').blur();
+  if (hideKeyboard) $('q').blur();
+  lastLive = q;
   const token = String(++searchToken);
-  $('results').innerHTML = '<div class="spinner"></div>';
+  if (!$('results').querySelector('.vid')) $('results').innerHTML = '<div class="spinner"></div>';
   Native.ytSearch(q, token);
 }
+// Live search: results and suggestions update as you type
+$('q').addEventListener('input', () => {
+  const q = $('q').value.trim();
+  clearTimeout(liveTimer); clearTimeout(suggestTimer);
+  if (!q) { $('chips').innerHTML = ''; $('results').innerHTML = INTRO; searchToken++; return; }
+  suggestTimer = setTimeout(() => { try { Native.ytSuggest(q, String(++suggestToken)); } catch (e) {} }, 120);
+  liveTimer = setTimeout(() => { if (q !== lastLive) ytSearch(false); }, 450);
+});
+window.onYtSuggest = (token, list) => {
+  if (token !== String(suggestToken)) return;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  $('chips').innerHTML = (list || []).map(t => `<button class="chip" data-q="${esc(t)}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>${esc(t)}</button>`).join('');
+  $('chips').querySelectorAll('.chip').forEach(c => c.onclick = () => { buzz(); $('q').value = c.dataset.q; clearTimeout(liveTimer); ytSearch(true); });
+};
 window.onYtResults = (token, list) => {
   if (token !== String(searchToken)) return;
   if (!list || !list.length) { $('results').innerHTML = '<p class="hint">No results. Check your internet connection and try again.</p>'; return; }
@@ -327,14 +350,14 @@ window.onVoice = text => {
   if (text === null) { toast('Voice search isn\'t available on this phone'); return; }
   if (!text) return;
   if (!$('sheet-search').classList.contains('open')) openSheet('search');
-  $('q').value = text; ytSearch();
+  $('q').value = text; ytSearch(true);
 };
 
 function typeOnTv() {
   const q = $('q').value; if (!q) return;
   buzz(); if (call('text', q)) { toast('Sent to TV'); $('q').value = ''; }
 }
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(liveTimer); ytSearch(true); } });
 
 // Settings
 function saveIp() { if (call('setIp', $('ip').value)) { toast('Check the TV and press Allow'); closeSheets(); } }
