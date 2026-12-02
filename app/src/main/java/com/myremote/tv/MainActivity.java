@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private TvClient tv;
     private WebView web;
     private final ExecutorService searchPool = Executors.newSingleThreadExecutor();
+    private final ExecutorService suggestPool = Executors.newSingleThreadExecutor();
     private volatile boolean volumeKeys = true;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -118,6 +119,14 @@ public class MainActivity extends Activity {
             searchPool.execute(() -> {
                 String results = tv.searchYouTube(query);
                 js("window.onYtResults(" + JSONObject.quote(token) + "," + results + ")");
+            });
+        }
+
+        /** Async: suggestions arrive via window.onYtSuggest(token, list). */
+        @JavascriptInterface public void ytSuggest(String query, String token) {
+            suggestPool.execute(() -> {
+                String list = tv.suggestYouTube(query);
+                js("window.onYtSuggest(" + JSONObject.quote(token) + "," + list + ")");
             });
         }
 

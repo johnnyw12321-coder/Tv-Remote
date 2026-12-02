@@ -278,6 +278,24 @@ public class TvClient {
         }
     }
 
+    /** YouTube search suggestions for what's typed so far. Returns a JSON array of strings. Blocking. */
+    public String suggestYouTube(String query) {
+        try {
+            Request req = new Request.Builder()
+                    .url("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&q=" + enc(query))
+                    .build();
+            try (Response r = web.newCall(req).execute()) {
+                JSONArray arr = new JSONArray(r.body().string());
+                JSONArray list = arr.getJSONArray(1);
+                JSONArray out = new JSONArray();
+                for (int i = 0; i < list.length() && i < 8; i++) out.put(list.getString(i));
+                return out.toString();
+            }
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
     // Walks YouTube's response and pulls out videos (handles old and new result formats).
     private void collectVideos(Object node, JSONArray out) throws Exception {
         if (out.length() >= 25) return;
