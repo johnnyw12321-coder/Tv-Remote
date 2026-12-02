@@ -79,6 +79,13 @@
   .field { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 16px; padding: 0 14px; height: 54px; }
   .field svg { color: var(--muted); flex: 0 0 auto; }
   .field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  .mic { width: 40px; height: 40px; margin-right: -6px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); }
+  .mic:active { background: var(--raised); }
+  .field .mic svg { color: var(--accent); }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 14px 2px; border-top: 1px solid var(--line); margin-top: 16px; font-size: 15px; }
+  .switch { width: 50px; height: 30px; border-radius: 999px; background: var(--raised); position: relative; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .switch.on { background: var(--accent); } .switch.on::after { transform: translateX(20px); }
   .actions { display: flex; gap: 10px; margin-top: 12px; }
   .btn { flex: 1; height: 50px; border-radius: 15px; background: var(--surface); font-weight: 600; font-size: 15px; }
   .btn.primary { background: var(--accent); color: #0b0b0f; }
@@ -131,7 +138,7 @@
   <div class="nav">
     <div><button class="round" data-key="KEY_RETURN" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><div class="cap">Back</div></div>
     <div><button class="round" data-key="KEY_HOME" aria-label="Home"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><div class="cap">Home</div></div>
-    <div><button class="round accent" onclick="openSheet('search')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="cap">Search</div></div>
+    <div><button class="round accent" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="cap">Search · hold to talk</div></div>
   </div>
 
   <div class="bottom">
@@ -154,6 +161,7 @@
   <div class="field">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" placeholder="Search YouTube or type…" autocomplete="off" enterkeyhint="search">
+    <button class="mic" onclick="voice()" aria-label="Voice search"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   </div>
   <div class="actions">
     <button class="btn primary" onclick="ytSearch()">Search YouTube</button>
@@ -193,6 +201,7 @@
     <button class="btn" onclick="wake()">Turn TV on</button>
   </div>
   <p class="hint">Find the IP on the TV: Settings → General → Network → Network Status → IP Settings. Press <b>Allow</b> on the TV the first time.<br><br>"Turn TV on" needs "Power On with Mobile" enabled on the TV.</p>
+  <div class="row"><span>Phone volume buttons control TV</span><button class="switch" id="volSwitch" onclick="toggleVolKeys()" aria-label="Phone volume buttons"></button></div>
   <p class="hint" id="ver" style="margin-top:18px;opacity:.6"></p>
 </div>
 
@@ -205,7 +214,8 @@ const Native = window.TV || {
     {name:'YouTube',id:'1'},{name:'Netflix',id:'2'},{name:'Prime Video',id:'3'},{name:'Disney+',id:'4'},{name:'Spotify',id:'5'}],
     apps: [{id:'a',name:'Apple TV'},{id:'b',name:'Internet'},{id:'c',name:'Netflix'},{id:'d',name:'YouTube'}] }),
   key: () => '{"ok":true}', text: () => '{"ok":true}', app: () => '{"ok":true}', wake: () => '{"ok":true}',
-  setIp: () => '{"ok":true}', ytPlay: () => '{"ok":true}', haptic: () => {},
+  setIp: () => '{"ok":true}', ytPlay: () => '{"ok":true}', haptic: () => {}, voice: () => window.onVoice('bob marley live'),
+  getVolumeKeys: () => true, setVolumeKeys: () => {},
   ytSearch: (q, t) => setTimeout(() => window.onYtResults(t, Array.from({length:6}, (_, i) => ({ id:'x'+i,
     title: q + ' — example video title number ' + (i+1), channel: 'Channel name', length: '12:3' + i, thumb: '' }))), 500)
 };
@@ -266,6 +276,14 @@ document.querySelectorAll('[data-key]').forEach(b => {
   pad.addEventListener('pointercancel', () => { clear(); sx = null; });
 })();
 
+// Search button: tap to open search, hold for voice search
+(function () {
+  const b = $('searchBtn'); let t, held;
+  b.addEventListener('pointerdown', () => { held = false; t = setTimeout(() => { held = true; voice(); }, 500); });
+  b.addEventListener('pointerup', () => { clearTimeout(t); if (!held) openSheet('search'); });
+  b.addEventListener('pointerleave', () => clearTimeout(t));
+})();
+
 // Sheets
 function openSheet(name) {
   closeSheets(true);
@@ -298,9 +316,20 @@ window.onYtResults = (token, list) => {
     <img src="${esc(v.thumb)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">
     <div><div class="t">${esc(v.title)}</div><div class="m">${esc([v.channel, v.length].filter(Boolean).join(' · '))}</div></div></button>`).join('');
   $('results').querySelectorAll('.vid').forEach(b => b.onclick = () => {
-    buzz(); if (call('ytPlay', b.dataset.id)) { toast('Playing on TV'); closeSheets(); }
+    buzz(); if (call('ytPlay', b.dataset.id)) { toast('Sending to TV… this can take a few seconds'); closeSheets(); }
   });
 };
+window.onYtPlayed = (ok, msg) => toast(msg);
+
+// Voice search: speak, and it searches YouTube
+function voice() { buzz(); try { Native.voice(); } catch (e) { toast('Voice not available'); } }
+window.onVoice = text => {
+  if (text === null) { toast('Voice search isn\'t available on this phone'); return; }
+  if (!text) return;
+  if (!$('sheet-search').classList.contains('open')) openSheet('search');
+  $('q').value = text; ytSearch();
+};
+
 function typeOnTv() {
   const q = $('q').value; if (!q) return;
   buzz(); if (call('text', q)) { toast('Sent to TV'); $('q').value = ''; }
@@ -309,6 +338,13 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
 
 // Settings
 function saveIp() { if (call('setIp', $('ip').value)) { toast('Check the TV and press Allow'); closeSheets(); } }
+function toggleVolKeys() {
+  const on = !$('volSwitch').classList.contains('on');
+  $('volSwitch').classList.toggle('on', on);
+  try { Native.setVolumeKeys(on); } catch (e) {}
+}
+try { $('volSwitch').classList.toggle('on', Native.getVolumeKeys ? Native.getVolumeKeys() : true); } catch (e) {}
+
 function wake() { buzz(); if (call('wake')) toast('Waking TV…'); }
 
 // Play/pause: Samsung has separate keys, so alternate between them
