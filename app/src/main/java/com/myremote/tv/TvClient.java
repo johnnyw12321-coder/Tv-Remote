@@ -326,25 +326,103 @@ public class TvClient {
         return sb.toString();
     }
 
-    /** Plays a YouTube video on the TV. Uses DIAL (port 8080), falls back to app launch with the video. */
-    public void playYouTube(String videoId) {
+    /**
+     * Plays a YouTube video on the TV using YouTube's own casting service (the "Lounge"),
+     * the same way the YouTube phone app casts. Opens YouTube on the TV first if needed.
+     * Calls back with a short result message for the UI.
+     */
+    public interface Result { void done(boolean ok, String message); }
+
+    private String loungeToken = null;
+    private String loungeScreen = null;
+
+    public void playYouTube(String videoId, Result cb) {
         if (ip().isEmpty()) throw new IllegalStateException("Set the TV address first");
         bg.execute(() -> {
-            int code = 0;
-            try (Response r = rest.newCall(new Request.Builder()
-                    .url("http://" + ip() + ":8080/ws/apps/YouTube")
-                    .post(RequestBody.create(("v=" + videoId).getBytes(StandardCharsets.UTF_8), MediaType.get("text/plain; charset=utf-8")))
-                    .build()).execute()) {
-                code = r.code();
-            } catch (Exception ignored) {}
-            if (code / 100 == 2) return;
             try {
-                JSONObject data = new JSONObject().put("appId", "111299001912")
-                        .put("action_type", "DEEP_LINK").put("metaTag", "v=" + videoId);
-                JSONObject p = new JSONObject().put("event", "ed.apps.launch").put("to", "host").put("data", data);
-                send(new JSONObject().put("method", "ms.channel.emit").put("params", p));
-            } catch (Exception ignored) {}
+                String screen = screenId();
+                if (screen == null) {
+                    // YouTube isn't open on the TV - open it, then wait for it to be ready
+                    launchYouTubeApp();
+                    for (int i = 0; i < 12 && screen == null; i++) { Thread.sleep(1000); screen = screenId(); }
+                }
+                if (screen == null) { cb.done(false, "Couldn't reach YouTube on the TV"); return; }
+                if (!screen.equals(loungeScreen) || loungeToken == null) { loungeToken = fetchLoungeToken(screen); loungeScreen = screen; }
+                boolean ok = loungePlay(videoId);
+                if (!ok) { loungeToken = fetchLoungeToken(screen); ok = loungePlay(videoId); }
+                cb.done(ok, ok ? "Playing on TV" : "YouTube didn't accept the video");
+            } catch (Exception e) {
+                cb.done(false, "Couldn't play: " + e.getMessage());
+            }
         });
+    }
+
+    private String screenId() {
+        try (Response r = rest.newCall(new Request.Builder()
+                .url("http://" + ip() + ":8080/ws/apps/YouTube").build()).execute()) {
+            String xml = r.body().string();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<screenId>([^<]+)</screenId>").matcher(xml);
+            return m.find() ? m.group(1) : null;
+        } catch (Exception e) { return null; }
+    }
+
+    private void launchYouTubeApp() {
+        try (Response r = rest.newCall(new Request.Builder()
+                .url("http://" + ip() + ":8080/ws/apps/YouTube")
+                .post(RequestBody.create(new byte[0], MediaType.get("text/plain"))).build()).execute()) {
+            if (r.code() / 100 == 2) return;
+        } catch (Exception ignored) {}
+        if (restApp("POST", "111299001912") / 100 == 2) return;
+        wsLaunch("111299001912", "DEEP_LINK");
+    }
+
+    private String fetchLoungeToken(String screen) throws Exception {
+        Request req = new Request.Builder()
+                .url("https://www.youtube.com/api/lounge/pairing/get_lounge_token_batch")
+                .post(RequestBody.create(("screen_ids=" + screen).getBytes(StandardCharsets.UTF_8),
+                        MediaType.get("application/x-www-form-urlencoded")))
+                .build();
+        try (Response r = web.newCall(req).execute()) {
+            return new JSONObject(r.body().string()).getJSONArray("screens").getJSONObject(0).getString("loungeToken");
+        }
+    }
+
+    private final String remoteId = java.util.UUID.randomUUID().toString();
+
+    private static String enc(String v) {
+        try { return java.net.URLEncoder.encode(v, "UTF-8"); } catch (Exception e) { return v; }
+    }
+
+    // Tested working on the user's Samsung Q60C (2023): connect as a remote, then setPlaylist.
+    private boolean loungePlay(String videoId) throws Exception {
+        MediaType form = MediaType.get("application/x-www-form-urlencoded");
+        String common = "&loungeIdToken=" + enc(loungeToken) + "&name=" + enc("TV Remote")
+                + "&device=REMOTE_CONTROL&id=" + remoteId;
+        String connectBody = "app=web&mdx-version=3&name=" + enc("TV Remote") + "&id=" + remoteId
+                + "&device=REMOTE_CONTROL&capabilities=" + enc("que,dsdtr,atp") + "&magnaKey=cloudPairedDevice&ui=false"
+                + "&deviceContext=" + enc("user_agent=dunno&window_width_points=&window_height_points=&os_name=android&ms=")
+                + "&theme=cl";
+        String sid, gs; int aid;
+        try (Response r = web.newCall(new Request.Builder()
+                .url("https://www.youtube.com/api/lounge/bc/bind?RID=1&VER=8&CVER=1&auth_failure_option=send_error" + common)
+                .post(RequestBody.create(connectBody.getBytes(StandardCharsets.UTF_8), form)).build()).execute()) {
+            if (r.code() != 200) return false;
+            String t = r.body().string();
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("\\[\"c\",\"([^\"]+)\"").matcher(t);
+            java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("\\[\"S\",\"([^\"]+)\"").matcher(t);
+            if (!m1.find() || !m2.find()) return false;
+            sid = m1.group(1); gs = m2.group(1);
+            // AID = number of the last event the server sent
+            java.util.regex.Matcher m3 = java.util.regex.Pattern.compile("\\[(\\d+),\\[").matcher(t);
+            aid = 0; while (m3.find()) aid = Integer.parseInt(m3.group(1));
+        }
+        String body = "count=1&ofs=0&req0__sc=setPlaylist&req0_videoId=" + enc(videoId);
+        try (Response r = web.newCall(new Request.Builder()
+                .url("https://www.youtube.com/api/lounge/bc/bind?RID=2&VER=8&CVER=1&SID=" + enc(sid)
+                        + "&gsessionid=" + enc(gs) + "&AID=" + aid + common)
+                .post(RequestBody.create(body.getBytes(StandardCharsets.UTF_8), form)).build()).execute()) {
+            return r.code() == 200;
+        }
     }
 
     // ---------- status for the UI ----------
