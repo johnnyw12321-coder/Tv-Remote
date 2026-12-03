@@ -244,10 +244,22 @@ public class TvClient {
                 byte[] pkt = new byte[6 + 16 * 6];
                 for (int i = 0; i < 6; i++) pkt[i] = (byte) 0xff;
                 for (int i = 6; i < pkt.length; i += 6) System.arraycopy(macBytes, 0, pkt, i, 6);
+                // Send to the TV directly, to the local network, and to everyone - some routers block one or the other
+                java.util.List<InetAddress> targets = new java.util.ArrayList<>();
+                try { targets.add(InetAddress.getByName(ip())); } catch (Exception ignored) {}
+                try {
+                    String[] parts = ip().split("[.]");
+                    if (parts.length == 4) targets.add(InetAddress.getByName(parts[0] + "." + parts[1] + "." + parts[2] + ".255"));
+                } catch (Exception ignored) {}
+                targets.add(InetAddress.getByName("255.255.255.255"));
                 try (DatagramSocket s = new DatagramSocket()) {
                     s.setBroadcast(true);
-                    InetAddress bc = InetAddress.getByName("255.255.255.255");
-                    for (int i = 0; i < 3; i++) { s.send(new DatagramPacket(pkt, pkt.length, bc, 9)); Thread.sleep(300); }
+                    for (int round = 0; round < 5; round++) {
+                        for (InetAddress t : targets) for (int port : new int[]{9, 7}) {
+                            try { s.send(new DatagramPacket(pkt, pkt.length, t, port)); } catch (Exception ignored) {}
+                        }
+                        Thread.sleep(250);
+                    }
                 }
             } catch (Exception ignored) {}
         });
