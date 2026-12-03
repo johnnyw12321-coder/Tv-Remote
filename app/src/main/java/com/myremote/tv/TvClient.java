@@ -48,7 +48,19 @@ public class TvClient {
         FAVORITES.put("YouTube", new String[]{"111299001912"});
         FAVORITES.put("Prime Video", new String[]{"3201910019365", "3201512006785", "org.tizen.ignition"});
         FAVORITES.put("Disney+", new String[]{"3201901017640"});
+        FAVORITES.put("HBO Max", new String[]{"3201601007230", "3202301029760"});
         FAVORITES.put("Spotify", new String[]{"3201606009684"});
+    }
+
+    // Words used to find each favourite in the TV's own app list (app IDs vary by TV model and year)
+    private static final Map<String, String[]> NAME_MATCH = new LinkedHashMap<>();
+    static {
+        NAME_MATCH.put("Netflix", new String[]{"netflix"});
+        NAME_MATCH.put("YouTube", new String[]{"youtube"});
+        NAME_MATCH.put("Prime Video", new String[]{"prime video", "amazon"});
+        NAME_MATCH.put("Disney+", new String[]{"disney"});
+        NAME_MATCH.put("HBO Max", new String[]{"hbo", "max"});
+        NAME_MATCH.put("Spotify", new String[]{"spotify"});
     }
 
     private final SharedPreferences prefs;
@@ -215,6 +227,18 @@ public class TvClient {
             synchronized (installedApps) {
                 for (String id : f.getValue())
                     for (String[] a : installedApps) if (a[0].equals(id)) { found = id; break; }
+                // Match by name, e.g. "HBO Max" or "Max" (exact word match for short names)
+                if (found == null) {
+                    String[] words = NAME_MATCH.get(f.getKey());
+                    if (words != null) for (String[] a : installedApps) {
+                        String n = a[1].toLowerCase(java.util.Locale.ROOT).trim();
+                        for (String w : words) {
+                            boolean hit = w.length() <= 3 ? (n.equals(w) || n.startsWith(w + " ") || n.endsWith(" " + w)) : n.contains(w);
+                            if (hit) { found = a[0]; break; }
+                        }
+                        if (found != null) break;
+                    }
+                }
             }
             if (found == null) {
                 for (String id : f.getValue()) {
@@ -462,11 +486,10 @@ public class TvClient {
             o.put("connected", connected).put("tvIp", ip()).put("error", lastError).put("canWake", !mac().isEmpty());
             JSONArray favs = new JSONArray();
             synchronized (resolvedIds) {
-                boolean known = !resolvedIds.isEmpty();
                 for (Map.Entry<String, String[]> f : FAVORITES.entrySet()) {
                     String id = resolvedIds.get(f.getKey());
-                    if (id == null && !known) id = android.text.TextUtils.join(",", f.getValue());
-                    if (id != null) favs.put(new JSONObject().put("name", f.getKey()).put("id", id));
+                    if (id == null) id = android.text.TextUtils.join(",", f.getValue()); // try every known ID
+                    favs.put(new JSONObject().put("name", f.getKey()).put("id", id));
                 }
             }
             o.put("favorites", favs);
