@@ -228,7 +228,7 @@ const Native = window.TV || {
 };
 
 const $ = id => document.getElementById(id);
-const BRAND = { 'YouTube':'#ff3b30', 'Netflix':'#e50914', 'Prime Video':'#1fa7e0', 'Disney+':'#3d6bff', 'Spotify':'#1ed760' };
+const BRAND = { 'YouTube':'#ff3b30', 'Netflix':'#e50914', 'Prime Video':'#1fa7e0', 'Disney+':'#3d6bff', 'HBO Max':'#7b3cff', 'Spotify':'#1ed760' };
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1700); }
 function buzz() { try { Native.haptic(); } catch (e) {} }
