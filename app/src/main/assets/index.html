@@ -125,7 +125,7 @@
       <i class="dot" id="dot"></i>
       <div style="text-align:left"><b>Samsung TV</b><br><span id="stxt">Connecting…</span></div>
     </button>
-    <button class="power" data-key="KEY_POWER" aria-label="Power">
+    <button class="power" id="powerBtn" aria-label="Power">
       <svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
     </button>
   </header>
@@ -206,7 +206,7 @@
     <button class="btn primary" onclick="saveIp()">Connect</button>
     <button class="btn" onclick="wake()">Turn TV on</button>
   </div>
-  <p class="hint">Find the IP on the TV: Settings → General → Network → Network Status → IP Settings. Press <b>Allow</b> on the TV the first time.<br><br>"Turn TV on" needs "Power On with Mobile" enabled on the TV.</p>
+  <p class="hint">Find the IP on the TV: Settings → General → Network → Network Status → IP Settings. Press <b>Allow</b> on the TV the first time.<br><br>Turning the TV on with the power button needs <b>Power On with Mobile</b> switched on in the TV's settings: Settings → All Settings → Connection → Network → Expert Settings.</p>
   <div class="row"><span>Phone volume buttons control TV</span><button class="switch" id="volSwitch" onclick="toggleVolKeys()" aria-label="Phone volume buttons"></button></div>
   <p class="hint" id="ver" style="margin-top:18px;opacity:.6"></p>
 </div>
@@ -303,6 +303,14 @@ function closeSheets(keepScrim) {
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
 }
 
+// Power: turns the TV off when connected, wakes it up when it's off
+let tvConnected = false;
+$('powerBtn').addEventListener('click', () => {
+  buzz();
+  if (tvConnected) { call('key', 'KEY_POWER'); toast('Turning TV off'); }
+  else if (call('wake')) toast('Turning TV on…');
+});
+
 // Android Back button: close an open panel first
 window.handleBack = () => { if (document.querySelector('.sheet.open')) { closeSheets(); return true; } return false; };
 
@@ -381,6 +389,7 @@ function launch(id, name) { buzz(); if (call('app', id)) toast('Opening ' + name
 let lastFav = '', lastApps = '', askedIp = false;
 function poll() {
   let s; try { s = JSON.parse(Native.status()); } catch (e) { return; }
+  tvConnected = !!s.connected;
   $('dot').classList.toggle('on', !!s.connected);
   $('stxt').textContent = s.connected ? 'Connected' : (s.tvIp ? (s.error || 'Connecting…') : 'Tap to set up');
   if (!s.tvIp && !askedIp) { askedIp = true; openSheet('settings'); }
